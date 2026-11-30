@@ -1,0 +1,27 @@
+# Publica como release a versão mais nova em pacotes/<versão>/ (MontagemRizzo-<versão>.zip + versao.json).
+# O programa instalado lê releases/latest/download/versao.json e baixa o pacote sozinho.
+name: Publicar versão
+on:
+  push:
+    branches: [main]
+    paths: ['pacotes/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cria a release
+        run: |
+          set -euo pipefail
+          v=$(ls pacotes | sort -V | tail -1); d=pacotes/$v
+          arq=$(jq -r .arquivo "$d/versao.json")
+          test "$(jq -r .versao "$d/versao.json")" = "$v"
+          echo "$(jq -r .sha256 "$d/versao.json")  $d/$arq" | sha256sum -c -
+          if gh release view "v$v" >/dev/null 2>&1; then echo "v$v já publicada"; exit 0; fi
+          gh release create "v$v" "$d/$arq" "$d/versao.json" --target "$GITHUB_SHA" --title "Montagem Rizzo $v" --notes "$(jq -r .notas "$d/versao.json")" --latest
